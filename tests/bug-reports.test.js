@@ -153,3 +153,80 @@ test('a filled-in survey keeps its answers and the managers read the average of 
   });
   assert.equal((await call('POST', '/bug-reports', bad, '')).status, 400);
 });
+
+test('a manager turns a report into a draft card that marks the report handled once delivered', async t => {
+  const { store, admin, project, second, call, token } = await fixture(t);
+  const image = 'data:image/png;base64,iVBORw0KGgo=';
+  const sent = await call(
+    'POST',
+    '/bug-reports',
+    report(token, { crash: true, screenshot: image, description: 'Le jeu se fige.\nAprès la phrase 3.' }),
+    '',
+  );
+  const id = sent.body.data.id;
+  const path = `/projects/${project.id}/bug-reports/${id}/card`;
+  assert.equal((await call('POST', path, undefined, '')).status, 401);
+  assert.equal((await call('POST', `/projects/${second.id}/bug-reports/${id}/card`)).status, 404);
+
+  const created = await call('POST', path);
+  assert.equal(created.status, 201);
+  const { card, report: linked } = created.body.data;
+  assert.equal(card.status, 'draft');
+  assert.equal(card.title, 'Plantage : Le jeu se fige.');
+  assert.deepEqual(linked.card, { id: card.id, title: card.title, status: 'draft' });
+  assert.equal(linked.handled, false);
+
+  const saved = store
+    .read()
+    .projects.find(item => item.id === project.id)
+    .cards.find(item => item.id === card.id);
+  assert.equal(saved.priority, 'high');
+  assert.deepEqual(saved.tags, ['Retour du logiciel']);
+  assert.match(saved.description, /> Le jeu se fige\.\n> Après la phrase 3\./);
+  assert.match(saved.description, /Version du logiciel : 0\.8\.66/);
+  assert.doesNotMatch(saved.description, /Cabinet Dupont/);
+  assert.deepEqual(
+    saved.attachments.map(file => [file.name, file.type]),
+    [
+      ['journal.txt', 'text/plain'],
+      ['capture.png', 'image/png'],
+    ],
+  );
+  assert.equal(
+    Buffer.from(saved.attachments[0].data, 'base64').toString(),
+    'Windows 10.0.22631\n\nTypeError: x is undefined',
+  );
+
+  // Une seule carte par retour.
+  assert.equal((await call('POST', path)).body.error.code, 'bug_report_card_exists');
+
+  // Livrée, la carte fait passer le retour à « traité ».
+  store.change(
+    [{ type: 'card.update', projectId: project.id, cardId: card.id, fields: { status: 'done' } }],
+    { ...admin, kind: 'agent' },
+    { strict: true },
+  );
+  const [listed] = (await call('GET', `/projects/${project.id}/bug-reports`)).body.data;
+  assert.equal(listed.handled, true);
+  assert.equal(listed.card.status, 'done');
+  // Rouvert ensuite à la main, il le reste.
+  await call('PATCH', `/projects/${project.id}/bug-reports/${id}`, { handled: false });
+  assert.equal((await call('GET', `/projects/${project.id}/bug-reports`)).body.data[0].handled, false);
+
+  // Carte supprimée : le retour peut en recevoir une nouvelle.
+  store.change([{ type: 'card.delete', projectId: project.id, cardId: card.id }], admin, { strict: true });
+  assert.equal((await call('GET', `/projects/${project.id}/bug-reports`)).body.data[0].card, null);
+  assert.equal((await call('POST', path)).status, 201);
+});
+
+test('a survey does not become a card', async t => {
+  const { project, call, token } = await fixture(t);
+  const sent = await call(
+    'POST',
+    '/bug-reports',
+    report(token, { kind: 'survey', answers: [{ question: 'Note', answer: '8', score: 8 }] }),
+    '',
+  );
+  const created = await call('POST', `/projects/${project.id}/bug-reports/${sent.body.data.id}/card`);
+  assert.equal(created.body.error.code, 'bug_report_not_actionable');
+});

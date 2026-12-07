@@ -575,6 +575,11 @@ function App() {
                 list={bugReports}
                 reportId={bugPage.reportId}
                 onOpenReport={reportId => setBugPage({ reportId })}
+                onOpenCard={(cardId, created) => {
+                  setBugPage(null);
+                  setAwaitedCard(cardId);
+                  if (created) setNotice(created);
+                }}
                 onBack={() => setBugPage(null)}
               />
             ) : project ? (

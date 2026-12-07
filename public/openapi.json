@@ -8820,6 +8820,24 @@
                             "items": {
                               "type": "object"
                             }
+                          },
+                          "card": {
+                            "type": [
+                              "object",
+                              "null"
+                            ],
+                            "description": "Carte tirée du retour, tant qu’elle existe.",
+                            "properties": {
+                              "id": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "status": {
+                                "type": "string"
+                              }
+                            }
                           }
                         }
                       }
@@ -9041,6 +9059,136 @@
           },
           "404": {
             "description": "Signalement inexistant (bug_report_not_found).",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/projects/{projectId}/bug-reports/{reportId}/card": {
+      "parameters": [
+        {
+          "$ref": "#/components/parameters/ProjectId"
+        },
+        {
+          "name": "reportId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string"
+          }
+        }
+      ],
+      "post": {
+        "summary": "Créer une carte depuis un retour du logiciel",
+        "description": "Responsables du projet. Crée une carte en brouillon dans Améliorations (ou la première liste de travail) : titre et texte du retour présenté comme un témoignage, version, écran et système, journal technique (journal.txt) et capture en pièces jointes, étiquette « Retour du logiciel », priorité haute pour un plantage. Le nom de la licence n’est pas recopié. Le retour est relié à la carte et passe à « traité » quand elle est livrée (statut done). Une seule carte par retour tant qu’elle existe ; un questionnaire n’en reçoit pas.",
+        "security": [
+          {
+            "ownerSession": []
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Carte créée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "object",
+                      "properties": {
+                        "report": {
+                          "type": "object"
+                        },
+                        "card": {
+                          "type": "object",
+                          "properties": {
+                            "id": {
+                              "type": "string"
+                            },
+                            "title": {
+                              "type": "string"
+                            },
+                            "listId": {
+                              "type": "string"
+                            },
+                            "status": {
+                              "type": "string"
+                            }
+                          },
+                          "required": [
+                            "id",
+                            "title",
+                            "listId",
+                            "status"
+                          ]
+                        },
+                        "list": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "report",
+                        "card",
+                        "list"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Questionnaire (bug_report_not_actionable) ou carte refusée.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Non connecté.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Réservé aux responsables du projet.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Projet ou retour inexistant.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Carte déjà créée (bug_report_card_exists) ou aucune liste de travail (no_target_list).",
             "content": {
               "application/json": {
                 "schema": {

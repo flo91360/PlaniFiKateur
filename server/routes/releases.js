@@ -1,5 +1,8 @@
 import { httpError } from '../http.js';
 import { markdownPage, themeFromCookie } from '../markdown.js';
+import { bugReportCard } from '../store/bug-reports.js';
+import { implementationList } from '../../src/lib/discussion-list.js';
+import { createId } from '../../src/lib/id.js';
 
 // Exécutables des Releases GitHub du dépôt associé, réservés aux comptes qui voient le projet.
 export function releaseRoutes({ store, config, guards }) {
@@ -147,6 +150,30 @@ export function licenseRoutes({ store, auth, guards }) {
         DELETE(ctx) {
           store.deleteBugReport(ctx.params.projectId, ctx.params.reportId);
           ctx.send(200, { data: { id: ctx.params.reportId, deleted: true } });
+        },
+      },
+    },
+    {
+      // Carte tirée d’un retour : brouillon dans Améliorations (ou la première liste de travail),
+      // reliée au retour, qui passe à « traité » quand la carte est livrée.
+      path: '/api/v1/projects/:projectId/bug-reports/:reportId/card',
+      guard: manager,
+      methods: {
+        POST(ctx) {
+          const { projectId, reportId } = ctx.params;
+          const report = store.bugReportSource(projectId, reportId);
+          const [project] = store.readFor(ctx.user, { attachmentData: false, projectIds: [projectId] }).projects;
+          const list = project && implementationList(project);
+          if (!list) throw httpError(409, 'no_target_list', 'Ce projet n’a aucune liste où créer la carte.');
+          const card = bugReportCard(report, { id: createId(), listId: list.id, newId: createId });
+          store.change([{ type: 'card.create', projectId, card }], ctx.user, { strict: true, attachmentData: false });
+          ctx.send(201, {
+            data: {
+              report: store.linkBugReportCard(projectId, reportId, card.id),
+              card: { id: card.id, title: card.title, listId: list.id, status: card.status },
+              list: list.name,
+            },
+          });
         },
       },
     },

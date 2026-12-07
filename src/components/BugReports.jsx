@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ChevronLeft, ChevronRight, ImageIcon, Search } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, ClipboardPlus, ImageIcon, Search, SquareKanban } from 'lucide-react';
 import { apiData } from '../lib/api-client.js';
 import { useApiAction } from '../lib/use-api.js';
 import FormStatus from './FormStatus.jsx';
+import { statuses } from './Status.jsx';
 
 const dateFormat = new Intl.DateTimeFormat('fr-FR', {
   dateStyle: 'medium',
@@ -135,6 +136,7 @@ function ReportList({ reports, shown, filters, onFilters, onOpen, loaded }) {
                     {report.licenseName}
                     {report.version && <> · version {report.version}</>}
                     {report.screen && <> · {report.screen}</>}
+                    {report.card && <> · carte créée</>}
                     {report.handled && <> · traité</>}
                   </span>
                 </span>
@@ -162,7 +164,7 @@ function blobUrl(dataUrl) {
 }
 
 // Détail d’un retour : texte entier, informations du poste, capture affichée d’emblée et journal.
-function ReportDetail({ projectId, report, previous, next, onOpen, onBack, onReplace, onRemoved }) {
+function ReportDetail({ projectId, report, previous, next, onOpen, onBack, onReplace, onRemoved, onOpenCard }) {
   const action = useApiAction();
   const [screenshot, setScreenshot] = useState({ id: null, image: '' });
   const busy = action.busy;
@@ -194,6 +196,17 @@ function ReportDetail({ projectId, report, previous, next, onOpen, onBack, onRep
     action.run(async () => {
       await apiData(`projects/${projectId}/bug-reports/${report.id}`, { method: 'DELETE' });
       onRemoved(report.id);
+    });
+  // Carte en brouillon dans Améliorations, reliée au retour ; elle s’ouvre aussitôt pour être relue
+  // puis confiée à l’agent.
+  const createCard = () =>
+    action.run(async () => {
+      const result = await apiData(`projects/${projectId}/bug-reports/${report.id}/card`, {
+        method: 'POST',
+        data: {},
+      });
+      onReplace(result.report);
+      onOpenCard(result.card.id, `Carte « ${result.card.title} » créée dans ${result.list}`);
     });
   const technical = [report.system, report.journal].filter(Boolean).join('\n\n');
   return (
@@ -272,10 +285,36 @@ function ReportDetail({ projectId, report, previous, next, onOpen, onBack, onRep
           <pre className="bug-page-journal">{technical}</pre>
         </section>
       )}
+      {report.card && (
+        <p className="bug-page-card">
+          Carte créée :{' '}
+          <button type="button" className="link-button" onClick={() => onOpenCard(report.card.id)}>
+            {report.card.title}
+          </button>{' '}
+          <span className="muted">({statuses[report.card.status]?.label || report.card.status})</span>
+          {!report.handled && report.card.status !== 'done' && (
+            <span className="muted"> · le retour passera à « traité » une fois la carte livrée</span>
+          )}
+        </p>
+      )}
       <div className="license-actions">
+        {!report.card && report.kind !== 'survey' && (
+          <button type="button" className="primary-button" disabled={busy} onClick={() => void createCard()}>
+            <ClipboardPlus size={16} />
+            Créer une carte
+          </button>
+        )}
+        {report.card && (
+          <button type="button" className="secondary-button" onClick={() => onOpenCard(report.card.id)}>
+            <SquareKanban size={16} />
+            Ouvrir la carte
+          </button>
+        )}
         <button
           type="button"
-          className={report.handled ? 'secondary-button' : 'primary-button'}
+          className={
+            report.handled || (!report.card && report.kind !== 'survey') ? 'secondary-button' : 'primary-button'
+          }
           disabled={busy}
           onClick={() => void mark(!report.handled)}
         >
@@ -292,9 +331,10 @@ function ReportDetail({ projectId, report, previous, next, onOpen, onBack, onRep
 
 // Page des retours envoyés depuis le logiciel livré par le projet (bouton « bug » de DefilOrdi :
 // problème, idée ou avis, problème proposé après un plantage, questionnaire de fin d’essai), avec la
-// licence du poste. Réservée aux responsables du projet. `list` est la ressource des retours, lue
+// licence du poste. Réservée aux responsables du projet. Un retour peut devenir une carte du tableau
+// (`onOpenCard(cardId, notice?)` l’ouvre ensuite). `list` est la ressource des retours, lue
 // par App pour afficher aussi leur nombre sur le bouton d’accès ; `reportId` le retour ouvert.
-export default function BugReportsPage({ project, list, reportId, onOpenReport, onBack }) {
+export default function BugReportsPage({ project, list, reportId, onOpenReport, onOpenCard, onBack }) {
   const [filters, setFilters] = useState({ state: 'open', type: 'all', query: '' });
   const page = useRef(null);
   // Un retour ouvert s’affiche depuis son début, même choisi en bas d’une longue liste.
@@ -357,6 +397,7 @@ export default function BugReportsPage({ project, list, reportId, onOpenReport, 
           onBack={() => onOpenReport(null)}
           onReplace={replace}
           onRemoved={removed}
+          onOpenCard={onOpenCard}
         />
       ) : (
         !reportId && (
