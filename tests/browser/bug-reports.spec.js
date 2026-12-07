@@ -108,3 +108,36 @@ test('the software feedback opens in its own page, listed then read one by one @
   await expect(page).toHaveURL(new RegExp(`#/projets/${project.id}$`));
   await expect(page.getByRole('button', { name: 'Retours du logiciel (1 à traiter)', exact: true })).toBeVisible();
 });
+
+test('a report becomes a card of the board, opened at once and linked to the report', async ({ page, appServer }) => {
+  const project = seed[0];
+  const target = project.cards[0];
+  const items = reports();
+  await page.route(`**/api/v1/projects/${project.id}/bug-reports**`, async route => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith('/screenshot'))
+      return route.fulfill({ json: { data: { screenshot: 'data:image/png;base64,iVBORw0KGgo=' } } });
+    if (url.pathname.endsWith('/card')) {
+      // La carte créée par le serveur est simulée par une carte existante du tableau.
+      items[1].card = { id: target.id, title: target.title, status: 'draft' };
+      return route.fulfill({
+        status: 201,
+        json: { data: { report: items[1], card: { ...items[1].card, listId: target.listId }, list: 'Améliorations' } },
+      });
+    }
+    return route.fulfill({ json: { data: items } });
+  });
+  await login(page, appServer);
+  await page.goto(`${appServer}/#/projets/${project.id}/retours/bug-2`);
+  const detail = page.getByRole('article', { name: 'Détail du retour' });
+  await detail.getByRole('button', { name: 'Créer une carte', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Détail de la carte' })).toBeVisible();
+  await expect(page.getByLabel('Titre de la carte')).toHaveValue(target.title);
+
+  // Revenu au retour : la carte est rappelée et s’ouvre de nouveau.
+  await page.goto(`${appServer}/#/projets/${project.id}/retours/bug-2`);
+  await expect(detail.getByRole('button', { name: 'Créer une carte', exact: true })).toHaveCount(0);
+  await expect(detail).toContainText(`Carte créée : ${target.title}`);
+  await detail.getByRole('button', { name: 'Ouvrir la carte', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Détail de la carte' })).toBeVisible();
+});

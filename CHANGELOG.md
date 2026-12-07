@@ -2,6 +2,11 @@
 
 Modifications livrées par PlaniFiKateur depuis la mise en place de ce journal, de la plus récente à la plus ancienne.
 
+## 0.1.133 — 2026-12-07
+<!-- planifikateur:retour-logiciel-vers-carte -->
+
+- **Créer une carte depuis un retour du logiciel** : Sur la page « Retours du logiciel », le bouton « Créer une carte » transforme un bug, une idée ou un avis en carte en brouillon dans Améliorations : texte du retour, version, écran, journal et capture joints, sans le nom de la licence. La carte s’ouvre aussitôt pour être relue puis confiée à l’agent ; le retour garde le lien vers sa carte et passe à « traité » quand elle est livrée.
+
 ## 0.1.132 — 2026-11-28
 <!-- planifikateur:capture-retour-onglet -->
 
